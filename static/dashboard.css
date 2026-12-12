@@ -127,34 +127,6 @@
     .alert-resolution { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .alert-meta { font-size: 11px; color: var(--muted); margin-top: 6px; }
 
-    /* 流水线全景：研究 → 部署 → 交易 → 持仓 → 复盘 */
-    .pl-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
-    .pl-head h2 { margin-bottom: 0; }
-    .pl-meta { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-    .pl-flow { display: flex; align-items: stretch; gap: 8px; }
-    .pl-stage { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px;
-      border: 1px solid #eef1f6; border-radius: 10px; padding: 12px; background: #fbfcfe; transition: background .3s ease, border-color .3s ease; }
-    .pl-stage[data-status="doing"] { background: #f7faff; border-color: #d6e4ff; }
-    .pl-stage[data-status="done"] { background: #f4fff9; border-color: #c9f2df; }
-    .pl-stage-head { display: flex; align-items: center; gap: 6px; }
-    .pl-icon { font-size: 16px; line-height: 1; }
-    .pl-name { font-size: 14px; font-weight: 700; white-space: nowrap; }
-    .pl-status { margin-left: auto; font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 10px;
-      background: #f0f0f0; color: var(--muted); white-space: nowrap; }
-    .pl-status[data-status="doing"] { background: #eef4ff; color: var(--brand); }
-    .pl-status[data-status="done"] { background: #eafff5; color: var(--green); }
-    .pl-num { font-size: 22px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    .pl-unit { font-size: 12px; color: var(--muted); margin-left: 2px; }
-    .pl-sub { font-size: 12px; color: var(--muted); line-height: 1.5; }
-    .pl-sub strong { color: var(--text); font-weight: 600; }
-    .pl-key { font-size: 11px; color: var(--muted); margin-top: auto; font-variant-numeric: tabular-nums; }
-    .pl-key[data-warn="1"] { color: #b8860b; }
-    .pl-arrow { align-self: center; flex: none; color: #c8d2e0; font-size: 15px; }
-    @media (max-width: 760px) {
-      .pl-flow { flex-direction: column; }
-      .pl-arrow { transform: rotate(90deg); align-self: center; }
-    }
-
     /* 最近通知 */
     .order-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     .order-symbol { font-weight: 700; font-size: 13px; }
@@ -681,3 +653,26 @@
 
     .mp-badge-archived { color: #6d7c8d; background: #f0f4f9; }
     .ut-card.status-archived { border-left: 3px solid #b6c2d1; background: #fbfcfe; }
+
+    /* 对话任务 */
+    .dialog-task-list { display: flex; flex-direction: column; gap: 7px; margin-top: 3px; }
+    .dialog-task { display: flex; align-items: flex-start; gap: 9px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 9px; background: #fbfcfe; }
+    .dialog-task-body { flex: 1 1 auto; min-width: 0; }
+    .dialog-task-title { font-size: 12px; font-weight: 650; line-height: 1.5; overflow-wrap: anywhere; }
+    .dialog-task-desc { margin-top: 2px; color: var(--muted); font-size: 10px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .dialog-task-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 5px; color: #a1adbb; font-size: 9px; }
+    .dialog-task-status { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 2px 7px; border-radius: 999px; background: #f0f4f9; color: #6d7c8d; font-size: 9px; font-weight: 700; white-space: nowrap; }
+    .dialog-task-status[data-s="pending_confirmed"] { color: #a36b02; background: #fff8e6; }
+    .dialog-task-status[data-s="confirmed"] { color: var(--brand); background: #eef4ff; }
+    .dialog-task-status[data-s="in_progress"] { color: #087a55; background: #eafff5; }
+    .dialog-task-status[data-s="paused"] { color: #7c4dff; background: #f3edff; }
+    .dialog-task-status[data-s="done"] { color: var(--green); background: #eafff5; }
+    .dialog-task-status[data-s="terminated"] { color: var(--red); background: #fff5f5; }
+    .dialog-task-status[data-s="archived"] { color: #7d8ca0; background: #f0f4f9; }
+    .dialog-task-actions { display: flex; align-items: center; justify-content: flex-end; gap: 5px; flex-wrap: wrap; margin-top: 7px; }
+    .dialog-task-actions .ut-btn { min-height: 25px; padding: 3px 7px; font-size: 9px; }
+    .dialog-task[data-status="archived"] { opacity: .72; }
+    @media (max-width: 600px) {
+      .dialog-task { flex-wrap: wrap; gap: 6px; }
+      .dialog-task-actions { width: 100%; justify-content: flex-start; }
+    }
