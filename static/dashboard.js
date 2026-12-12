@@ -440,174 +440,6 @@ document.addEventListener('visibilitychange', () => {
 })
 startTaskPolling()
 
-// ---------------- 流水线全景（研究 → 部署 → 交易 → 持仓 → 复盘） ----------------
-// 数据来源：/api/tasks（按 domain + status 汇总）、/api/ai-queue（待 AI 任务数）、/api/approvals（待审批数）。
-// 阶段归类：先按任务标题/ID 关键词匹配领域动作，再退回 domain 映射，保证只有 engineering / trading
-// 两个 domain 时也能把五个环节区分开。
-const PL_STAGE_KEYS = ['research', 'deploy', 'trade', 'position', 'review']
-const PL_STATUS_TEXT = { todo: '待办', doing: '进行中', done: '完成' }
-const PL_KEYWORD_RULES = [
-  { key: 'research', re: /研究|回测|数据|验证|策略|假设|research|backtest/i },
-  { key: 'review', re: /复盘|归因|审计|review|retro/i },
-  { key: 'position', re: /持仓|仓位|风控|止损|平仓|position|holding/i },
-  { key: 'deploy', re: /部署|上线|发布|权限|叫停|审批|worker|队列|控制台|仪表盘|云端|deploy/i },
-]
-const PL_DOMAIN_MAP = {
-  research: 'research', study: 'research',
-  review: 'review', retro: 'review',
-  position: 'position', holding: 'position',
-  deploy: 'deploy', deployment: 'deploy', ops: 'deploy', infra: 'deploy',
-  trading: 'trade', trade: 'trade',
-  engineering: 'deploy',
-}
-
-let pipelineTimer = null
-let pipelineRefreshing = false
-
-function pipelineApiUrl(path) {
-  // 与任务队列一致：兼容页面挂在 /mhub 前缀下
-  return apiBaseUrl() + path
-}
-
-async function fetchJson(url) {
-  const res = await fetch(url, { cache: 'no-store' })
-  if (!res.ok) throw new Error('HTTP ' + res.status)
-  return res.json()
-}
-
-function stageOfTask(task) {
-  const explicit = (task.stage || '').trim().toLowerCase()
-  if (PL_STAGE_KEYS.includes(explicit)) return explicit
-  const text = ((task.title || '') + ' ' + (task.id || '')).toLowerCase()
-  for (const rule of PL_KEYWORD_RULES) {
-    if (rule.re.test(text)) return rule.key
-  }
-  const domain = (task.domain || '').toLowerCase()
-  return PL_DOMAIN_MAP[domain] || 'deploy'
-}
-
-function pipelineStatusOf(s) {
-  if (s.doing > 0) return 'doing'
-  if (s.todo > 0 || s.failed > 0) return 'todo'
-  if (s.total > 0 && s.done === s.total) return 'done'
-  return 'todo'
-}
-
-function renderPipeline(tasks, aiQueue, approvals, ok) {
-  const metaEl = document.getElementById('pl-meta')
-  if (!ok) {
-    // 接口异常不白屏：保留上一轮数字，只在顶部提示重试
-    if (metaEl) metaEl.textContent = '数据获取失败，10 秒后重试'
-    return
-  }
-  const stats = {}
-  for (const key of PL_STAGE_KEYS) stats[key] = { total: 0, todo: 0, doing: 0, done: 0, failed: 0, ai: 0 }
-
-  for (const t of tasks) {
-    const s = stats[stageOfTask(t)]
-    if (!s) continue
-    s.total++
-    if (t.status === 'doing' || t.status === 'in_progress') s.doing++
-    else if (t.status === 'done') s.done++
-    else if (t.status === 'failed') s.failed++
-    else s.todo++
-  }
-
-  // 待 AI 任务按 task_id 归到对应阶段；找不到任务时只计入顶部总数
-  const taskById = {}
-  for (const t of tasks) taskById[t.id] = t
-  for (const item of aiQueue) {
-    const t = item && item.task_id ? taskById[item.task_id] : null
-    if (!t) continue
-    const s = stats[stageOfTask(t)]
-    if (s) s.ai++
-  }
-
-  for (const key of PL_STAGE_KEYS) {
-    const el = document.querySelector('.pl-stage[data-stage="' + key + '"]')
-    if (!el) continue
-    const s = stats[key]
-    const statusKey = pipelineStatusOf(s)
-    el.dataset.status = statusKey
-    const pill = el.querySelector('.pl-status')
-    if (pill) {
-      pill.dataset.status = statusKey
-      pill.textContent = PL_STATUS_TEXT[statusKey]
-    }
-    const numEl = el.querySelector('[data-num]')
-    if (numEl) numEl.textContent = String(s.total)
-    const subEl = el.querySelector('[data-sub]')
-    if (subEl) {
-      const parts = []
-      if (s.doing) parts.push('进行中 <strong>' + s.doing + '</strong>')
-      if (s.todo) parts.push('待办 <strong>' + s.todo + '</strong>')
-      if (s.done) parts.push('完成 <strong>' + s.done + '</strong>')
-      if (s.failed) parts.push('失败 <strong>' + s.failed + '</strong>')
-      subEl.innerHTML = parts.length ? parts.join(' · ') : '暂无任务'
-    }
-    const keyEl = el.querySelector('[data-key]')
-    if (keyEl) {
-      keyEl.textContent = '待 AI ' + s.ai
-      keyEl.dataset.warn = '0'
-    }
-  }
-
-  if (metaEl) {
-    const now = new Date()
-    const hh = String(now.getHours()).padStart(2, '0')
-    const mm = String(now.getMinutes()).padStart(2, '0')
-    const ss = String(now.getSeconds()).padStart(2, '0')
-    metaEl.textContent = '交易线任务 ' + tasks.length + ' · 待 AI ' + aiQueue.length + ' · 更新 ' + hh + ':' + mm + ':' + ss
-  }
-}
-
-async function refreshPipeline() {
-  if (pipelineRefreshing) return
-  pipelineRefreshing = true
-  try {
-    // 三个接口互不阻塞：单个失败不影响其余数据展示
-    const [tasksRes, aiRes, approvalsRes] = await Promise.allSettled([
-      fetchJson(pipelineApiUrl('/api/tasks')),
-      fetchJson(pipelineApiUrl('/api/ai-queue')),
-      fetchJson(pipelineApiUrl('/api/approvals')),
-    ])
-    const allTasks = tasksRes.status === 'fulfilled' && Array.isArray(tasksRes.value) ? tasksRes.value : []
-    const tasks = allTasks.filter((task) => (task.domain || '').toLowerCase() === 'trading')
-    const aiQueue = aiRes.status === 'fulfilled' && Array.isArray(aiRes.value) ? aiRes.value : []
-    const approvals = approvalsRes.status === 'fulfilled' && Array.isArray(approvalsRes.value) ? approvalsRes.value : []
-    const ok = tasksRes.status === 'fulfilled' && aiRes.status === 'fulfilled' && approvalsRes.status === 'fulfilled'
-    renderPipeline(tasks, aiQueue, approvals, ok)
-  } catch (e) {
-    // 网络异常静默，下一轮重试
-  } finally {
-    pipelineRefreshing = false
-  }
-}
-
-function startPipelinePolling() {
-  if (pipelineTimer) return
-  pipelineTimer = setInterval(refreshPipeline, 10000)
-}
-
-function stopPipelinePolling() {
-  if (pipelineTimer) {
-    clearInterval(pipelineTimer)
-    pipelineTimer = null
-  }
-}
-
-// 页面隐藏时暂停 10 秒轮询，回到前台立即刷新并恢复
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) {
-    stopPipelinePolling()
-  } else {
-    refreshPipeline()
-    startPipelinePolling()
-  }
-})
-refreshPipeline()
-startPipelinePolling()
-
 // ---------------- 页面内声音提醒（自动开启，无需按钮 / 不依赖 Web Push） ----------------
 const SOUND_STORAGE_KEY = 'mhub_sound_enabled'
 const APPROVAL_POLL_MS = 8000
@@ -2566,8 +2398,6 @@ function initConsoleSubnav() {
     if (page === 'engineering') {
       if (typeof refreshTaskTrees === 'function') void refreshTaskTrees()
       if (typeof utRefresh === 'function') void utRefresh()
-    } else if (page === 'trading') {
-      if (typeof refreshPipeline === 'function') void refreshPipeline()
     } else if (page === 'settings') {
       if (typeof refreshScheduledTasks === 'function') void refreshScheduledTasks()
     }
@@ -2591,6 +2421,123 @@ function initConsoleSubnav() {
 
 if (document.getElementById('subnav')) {
   initConsoleSubnav()
+}
+
+
+// ---------------- 对话任务：状态机 + 持久列表 ----------------
+const DIALOG_STATUS_META = {
+  pending_confirmed: { icon: '🟡', label: '待确认', cls: 'pending_confirmed' },
+  confirmed: { icon: '🔵', label: '已确认', cls: 'confirmed' },
+  in_progress: { icon: '🔄', label: '执行中', cls: 'in_progress' },
+  paused: { icon: '⏸️', label: '暂停中', cls: 'paused' },
+  done: { icon: '✅', label: '已完成', cls: 'done' },
+  terminated: { icon: '❌', label: '终止', cls: 'terminated' },
+  archived: { icon: '📦', label: '归档', cls: 'archived' },
+}
+
+const DIALOG_ACTIONS = {
+  pending_confirmed: [
+    { status: 'confirmed', label: '确认', cls: 'ut-btn-primary' },
+    { status: 'terminated', label: '终止', cls: 'ut-btn-danger' },
+  ],
+  confirmed: [
+    { status: 'in_progress', label: '开始执行', cls: 'ut-btn-primary' },
+    { status: 'terminated', label: '终止', cls: 'ut-btn-danger' },
+  ],
+  in_progress: [
+    { status: 'paused', label: '暂停', cls: 'ut-btn-ghost' },
+    { status: 'done', label: '完成', cls: 'ut-btn-green' },
+    { status: 'terminated', label: '终止', cls: 'ut-btn-danger' },
+  ],
+  paused: [
+    { status: 'in_progress', label: '继续', cls: 'ut-btn-primary' },
+    { status: 'terminated', label: '终止', cls: 'ut-btn-danger' },
+  ],
+  done: [{ status: 'archived', label: '归档', cls: 'ut-btn-ghost' }],
+  terminated: [{ status: 'archived', label: '归档', cls: 'ut-btn-ghost' }],
+  archived: [],
+}
+
+let dialogTasks = []
+let dialogTaskBusy = false
+
+function dialogEsc(value) { return mpEsc(value) }
+
+function dialogTaskHtml(task) {
+  const meta = DIALOG_STATUS_META[task.status] || { icon: '•', label: task.status || '未知', cls: 'unknown' }
+  const actions = DIALOG_ACTIONS[task.status] || []
+  const actionHtml = actions.map((action) => (
+    '<button class="ut-btn ' + action.cls + '" type="button" data-dialog-id="' + dialogEsc(task.id) + '" data-dialog-status="' + dialogEsc(action.status) + '">' + action.label + '</button>'
+  )).join('')
+  return '<article class="dialog-task" data-status="' + dialogEsc(task.status) + '" data-dialog-task="' + dialogEsc(task.id) + '">' +
+    '<div class="dialog-task-body">' +
+    '<div class="dialog-task-title">' + dialogEsc(task.title || '未命名对话任务') + '</div>' +
+    (task.description ? '<div class="dialog-task-desc">' + dialogEsc(task.description) + '</div>' : '') +
+    '<div class="dialog-task-meta"><span class="dialog-task-status" data-s="' + dialogEsc(meta.cls) + '">' + meta.icon + ' ' + meta.label + '</span><span>' + dialogEsc(task.code || task.id) + '</span><span>· ' + dialogEsc(task.created_at || '') + '</span></div>' +
+    (actionHtml ? '<div class="dialog-task-actions">' + actionHtml + '</div>' : '') +
+    '</div></article>'
+}
+
+function renderDialogTasks() {
+  const list = document.getElementById('dialog-task-list')
+  const count = document.getElementById('dialog-task-count')
+  if (!list) return
+  if (count) count.textContent = dialogTasks.filter((task) => task.status !== 'archived').length + ' 条'
+  if (!dialogTasks.length) {
+    list.innerHTML = '<p class="muted small">暂无对话任务。对话中达成任务后，阿量会在这里记录。</p>'
+    return
+  }
+  list.innerHTML = dialogTasks.map(dialogTaskHtml).join('')
+}
+
+async function refreshDialogTasks() {
+  try {
+    const res = await fetch(apiBaseUrl() + '/api/tasks/dialog', { cache: 'no-store' })
+    if (!res.ok) return
+    const data = await res.json()
+    if (!Array.isArray(data)) return
+    dialogTasks = data
+    renderDialogTasks()
+  } catch (e) {}
+}
+
+async function updateDialogTask(taskId, status) {
+  if (dialogTaskBusy) return
+  const task = dialogTasks.find((item) => item && item.id === taskId)
+  if (!task) return
+  dialogTaskBusy = true
+  try {
+    const res = await fetch(apiBaseUrl() + '/api/tasks/' + encodeURIComponent(taskId), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: status }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status))
+    await refreshDialogTasks()
+    if (typeof mpShowToast === 'function') mpShowToast('对话任务状态已更新：' + (DIALOG_STATUS_META[status]?.label || status))
+  } catch (err) {
+    if (typeof mpShowToast === 'function') mpShowToast('对话任务更新失败：' + (err && err.message ? err.message : err))
+  } finally {
+    dialogTaskBusy = false
+  }
+}
+
+function initDialogTasks() {
+  const list = document.getElementById('dialog-task-list')
+  if (!list) return
+  list.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-dialog-id][data-dialog-status]')
+    if (!button) return
+    void updateDialogTask(button.getAttribute('data-dialog-id'), button.getAttribute('data-dialog-status'))
+  })
+  renderDialogTasks()
+  void refreshDialogTasks()
+  setInterval(refreshDialogTasks, 10000)
+}
+
+if (document.getElementById('dialog-task-list')) {
+  initDialogTasks()
 }
 
 window.__MHUB_DASHBOARD_READY__ = true;
