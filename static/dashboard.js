@@ -2514,6 +2514,11 @@ async function updateDialogTask(taskId, status) {
     })
     const data = await res.json().catch(() => ({}))
     if (!res.ok) throw new Error(data.error || ('HTTP ' + res.status))
+    // 乐观更新，保证点击后状态立即变化；随后再拉取服务端权威数据。
+    if (data && data.id) {
+      dialogTasks = dialogTasks.map((item) => item.id === taskId ? data : item)
+      renderDialogTasks()
+    }
     await refreshDialogTasks()
     if (typeof mpShowToast === 'function') mpShowToast('对话任务状态已更新：' + (DIALOG_STATUS_META[status]?.label || status))
   } catch (err) {
