@@ -575,7 +575,11 @@ async function checkApprovals() {
 
 function setSoundStatus(text) {
   const el = document.getElementById('sound-status')
-  if (el) el.textContent = text
+  if (!el) return
+  const enabled = String(text || '').includes('已开启')
+  el.textContent = enabled ? '🔔' : '🔕'
+  el.title = enabled ? '声音提醒：已开启' : '声音提醒：已关闭'
+  el.setAttribute('aria-label', el.title)
 }
 
 function startApprovalPolling() {
@@ -2543,6 +2547,32 @@ function initDialogTasks() {
 
 if (document.getElementById('dialog-task-list')) {
   initDialogTasks()
+}
+
+// ---------------- 阿量在线状态（mhub-console 心跳） ----------------
+function renderAgentStatus(info) {
+  const pill = document.getElementById('agent-status')
+  const text = document.getElementById('agent-status-text')
+  if (!pill) return
+  const online = Boolean(info && info.online)
+  pill.dataset.online = online ? '1' : '0'
+  if (text) text.textContent = online ? '阿量在线' : '阿量离线'
+  const ts = info && info.updated_at ? String(info.updated_at).replace('T', ' ').slice(0, 19) : ''
+  pill.title = (online ? '阿量在线' : '阿量离线') + (ts ? ' · 心跳 ' + ts : '')
+}
+
+async function refreshAgentStatus() {
+  try {
+    const res = await fetch(apiBaseUrl() + '/api/agent-status', { cache: 'no-store' })
+    if (!res.ok) return
+    const data = await res.json()
+    renderAgentStatus(data)
+  } catch (e) {}
+}
+
+if (document.getElementById('agent-status')) {
+  void refreshAgentStatus()
+  setInterval(refreshAgentStatus, 10000)
 }
 
 window.__MHUB_DASHBOARD_READY__ = true;
