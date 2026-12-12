@@ -586,10 +586,11 @@
 
     /* 二级导航：工程 / 交易 / 设置 */
     .subnav {
-      position: sticky; top: 8px; z-index: 30; display: flex; align-items: center; gap: 5px;
-      width: fit-content; max-width: 100%; margin-top: -4px; padding: 5px;
+      /* 桌面：位于页头下方、卡片外的全宽二级导航；不使用 sticky，避免长页面滚动时压到卡片。 */
+      position: relative; top: auto; z-index: 30; display: flex; align-items: center; gap: 5px;
+      width: 100%; max-width: 100%; margin: 0; padding: 5px;
       border: 1px solid #e6edf6; border-radius: 11px; background: rgba(255,255,255,.94);
-      box-shadow: 0 5px 16px rgba(31,45,61,.06); backdrop-filter: blur(10px);
+      box-shadow: 0 2px 8px rgba(31,45,61,.04);
     }
     .subnav-btn {
       min-width: 78px; min-height: 30px; padding: 5px 14px; border: 0; border-radius: 7px;
