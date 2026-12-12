@@ -701,3 +701,10 @@
       .approval-badge b { font-size: 9px; }
       .sound-icon { display: none; }
     }
+
+    /* 用户任务：待阿量处理 / 超时 */
+    .ut-agent-chip { display: inline-flex; align-items: center; flex: none; padding: 2px 6px; border-radius: 999px; background: #fff8e6; color: #a36b02; font-size: 9px; font-weight: 700; white-space: nowrap; }
+    .ut-agent-chip.timeout { background: #fff1f0; color: #c93a33; }
+    @media (max-width: 600px) {
+      .ut-agent-chip { font-size: 8px; padding: 2px 5px; }
+    }
