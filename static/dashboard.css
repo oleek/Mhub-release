@@ -677,3 +677,27 @@
       .dialog-task { flex-wrap: wrap; gap: 6px; }
       .dialog-task-actions { width: 100%; justify-content: flex-start; }
     }
+
+    /* 页头：在线状态 / 待审批 / 声音小图标 */
+    header { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+    header h1 { flex: none; }
+    .header-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+    .agent-pill { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 3px 9px; border: 1px solid #e7edf5; border-radius: 999px; background: #f8fafc; color: #708196; font-size: 11px; font-weight: 650; white-space: nowrap; }
+    .agent-dot { width: 7px; height: 7px; border-radius: 50%; background: #aeb9c8; flex: none; }
+    .agent-pill[data-online="1"] { color: #087a55; background: #f1fff9; border-color: #d6f5e8; }
+    .agent-pill[data-online="1"] .agent-dot { background: var(--green); box-shadow: 0 0 0 3px rgba(0,181,120,.12); animation: agentPulse 2s ease-in-out infinite; }
+    .agent-pill[data-online="0"] .agent-dot { background: #aeb9c8; }
+    @keyframes agentPulse { 0%,100% { box-shadow: 0 0 0 3px rgba(0,181,120,.10); } 50% { box-shadow: 0 0 0 5px rgba(0,181,120,.03); } }
+    .approval-badge { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 3px 9px; border-radius: 999px; background: #f5f7fa; color: #7d8ca0; font-size: 11px; font-weight: 650; white-space: nowrap; }
+    .approval-badge b { min-width: 15px; padding: 0 5px; border-radius: 999px; background: #e9eef5; color: #607184; text-align: center; font-size: 10px; line-height: 16px; }
+    .approval-badge-hot { color: #c93a33; background: #fff4f2; }
+    .approval-badge-hot b { color: #fff; background: var(--red); }
+    .sound-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid #e7edf5; border-radius: 9px; background: #fff; font-size: 14px; cursor: default; }
+    @media (max-width: 760px) {
+      header { gap: 8px; align-items: flex-start; }
+      header h1 { font-size: 20px; line-height: 1.25; max-width: 45%; }
+      .header-status { gap: 5px; justify-content: flex-end; }
+      .agent-pill, .approval-badge { min-height: 23px; padding: 2px 7px; font-size: 10px; }
+      .approval-badge b { font-size: 9px; }
+      .sound-icon { display: none; }
+    }
