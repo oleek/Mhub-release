@@ -1155,6 +1155,7 @@ const MP_STATUS_META = {
   done: { label: '已完成', cls: 'confirmed', icon: '✅' },
   confirmed: { label: '已确认', cls: 'confirmed', icon: '✅' },
   task_created: { label: '已确认', cls: 'confirmed', icon: '✅' },
+  archived: { label: '已归档', cls: 'archived', icon: '📦' },
 }
 const MP_KIND_LABEL = { global: '全局任务', temp: '临时任务' }
 const MP_PRIORITY_LABEL = { high: '高', medium: '中', low: '低' }
@@ -1985,6 +1986,7 @@ function utStepIndex(plan, task) {
   }
   const status = plan.status || ''
   if (status === 'done') return 6
+  if (status === 'archived') return 6
   if (status === 'executing') {
     if (task && task.status === 'done') return 3
     if (task && task.status === 'review') return 4
@@ -2087,22 +2089,41 @@ function utAddVersion(plan, content, aiRestate) {
   return versions
 }
 
+function utCardHtml(plan, archived) {
+  const task = utTaskFor(plan)
+  const meta = mpStatusMeta(plan.status)
+  const title = plan.title || '待阿量整理'
+  const archiveBtn = plan.status === 'done' && !archived
+    ? '<button class="ut-card-archive-btn" type="button" data-ut-archive="' + utEsc(plan.id) + '">归档</button>'
+    : ''
+  return '<article class="ut-card status-' + meta.cls + (archived ? ' is-archived' : '') + '" data-ut-plan="' + utEsc(plan.id) + '" tabindex="0" role="button" aria-label="打开用户任务：' + utEsc(title) + '">' +
+    '<div class="ut-card-top"><span class="ut-card-code">' + utEsc(plan.task_code || plan.id) + '</span><span class="ut-card-title" title="' + utEsc(title) + '">' + utEsc(title) + '</span>' + archiveBtn + '<span class="ut-card-chevron">›</span></div>' +
+    utStripRow(plan, task) +
+    '</article>'
+}
+
 function utRenderList() {
   const list = document.getElementById('user-task-list')
   if (!list) return
-  if (!utPlans.length) {
-    list.innerHTML = '<p class="muted small ut-empty">暂无用户任务，点右上角「发布需求」提交给阿量。</p>'
-    return
+  const active = utPlans.filter((plan) => plan && plan.status !== 'archived')
+  const archived = utPlans.filter((plan) => plan && plan.status === 'archived')
+  list.innerHTML = active.length
+    ? active.map((plan) => utCardHtml(plan, false)).join('')
+    : '<p class="muted small ut-empty">暂无活跃用户任务，点右上角「发布需求」提交给阿量。</p>'
+
+  const section = document.getElementById('user-task-archive')
+  const archiveList = document.getElementById('user-task-archived')
+  const count = document.getElementById('ut-archived-count')
+  if (!section || !archiveList) return
+  if (archived.length) {
+    section.hidden = false
+    if (count) count.textContent = String(archived.length)
+    archiveList.innerHTML = archived.map((plan) => utCardHtml(plan, true)).join('')
+  } else {
+    section.hidden = true
+    archiveList.innerHTML = ''
+    if (count) count.textContent = '0'
   }
-  list.innerHTML = utPlans.map((plan) => {
-    const task = utTaskFor(plan)
-    const meta = mpStatusMeta(plan.status)
-    const title = plan.title || '待阿量整理'
-    return '<article class="ut-card status-' + meta.cls + '" data-ut-plan="' + utEsc(plan.id) + '" tabindex="0" role="button" aria-label="打开用户任务：' + utEsc(title) + '">' +
-      '<div class="ut-card-top"><span class="ut-card-code">' + utEsc(plan.task_code || plan.id) + '</span><span class="ut-card-title" title="' + utEsc(title) + '">' + utEsc(title) + '</span><span class="ut-card-chevron">›</span></div>' +
-      utStripRow(plan, task) +
-      '</article>'
-  }).join('')
 }
 
 async function utRefresh() {
@@ -2182,6 +2203,7 @@ function utPhaseHtml(plan, task, stepIndex) {
   else if (plan.status === 'rejected') note = '老板已驳回本次需求。'
   else if (plan.status === 'revision') note = '需求处于修改中，可继续补充修改内容并重新复盘。'
   else if (plan.status === 'done') note = '任务已完成，需求单闭环。'
+  else if (plan.status === 'archived') note = '需求单已归档，所有信息只读保留。'
   else if (plan.status === 'reviewing') note = '阿量已完成任务，等待老板审核。'
   let actions = ''
   if (plan.status === 'reviewing') actions += utReviewHtml(plan)
@@ -2195,6 +2217,12 @@ function utPhaseHtml(plan, task, stepIndex) {
       '<button class="ut-btn ut-btn-primary" type="button" data-ut-action="save-agent-reply">保存回复</button>' +
       '<button class="ut-btn ut-btn-green" type="button" data-ut-action="resubmit" ' + (agentReply ? '' : 'disabled') + '>重新提交审核</button>' +
       '</div></div>'
+  }
+  if (plan.status === 'done') {
+    actions += '<div class="ut-review-actions"><button class="ut-btn ut-btn-primary" type="button" data-ut-action="archive">归档需求</button></div>'
+  }
+  if (plan.status === 'archived') {
+    actions += '<div class="ut-review-actions"><button class="ut-btn ut-btn-ghost" type="button" data-ut-action="unarchive">恢复归档</button></div>'
   }
   if (utModifyStage > 0) actions += utModifyHtml()
   return '<div class="ut-panel">' +
@@ -2320,6 +2348,49 @@ async function utResubmit() {
   }
 }
 
+async function utArchivePlan(planId) {
+  const id = planId || (utActivePlan && utActivePlan.id)
+  if (!id || utBusy) return
+  const plan = utPlans.find((item) => item && item.id === id)
+  if (!plan || plan.status !== 'done') {
+    mpShowToast('仅已完成需求单可以归档。')
+    return
+  }
+  utSetBusy(true)
+  try {
+    const result = await mpJson('/api/mplan/' + encodeURIComponent(id) + '/archive', { method: 'POST' })
+    const archived = result.plan || Object.assign({}, plan, { status: 'archived', archived_at: utNowText() })
+    const index = utPlans.findIndex((item) => item && item.id === id)
+    if (index >= 0) utPlans[index] = archived
+    if (utActivePlan && utActivePlan.id === id) utActivePlan = archived
+    utRenderList()
+    if (utActivePlan && utActivePlan.id === id) utRenderDetail()
+    void utRefresh()
+    mpShowToast('需求单已归档')
+  } catch (err) {
+    mpShowToast('归档失败：' + (err && err.message ? err.message : err))
+  } finally {
+    utSetBusy(false)
+  }
+}
+
+async function utUnarchivePlan() {
+  if (!utActivePlan || utBusy) return
+  utSetBusy(true)
+  try {
+    const result = await mpJson('/api/mplan/' + encodeURIComponent(utActivePlan.id) + '/unarchive', { method: 'POST' })
+    utActivePlan = result.plan || Object.assign({}, utActivePlan, { status: 'done', archived_at: null })
+    utActiveTaskForPlan(utActivePlan)
+    utRenderDetail()
+    void utRefresh()
+    mpShowToast('已恢复归档，需求单回到已完成')
+  } catch (err) {
+    mpShowToast('恢复失败：' + (err && err.message ? err.message : err))
+  } finally {
+    utSetBusy(false)
+  }
+}
+
 function utStartModify() {
   utModifyStage = 1
   utModifyText = ''
@@ -2416,6 +2487,10 @@ function utHandleDetailAction(action) {
     void utSaveAgentReply()
   } else if (action === 'resubmit') {
     void utResubmit()
+  } else if (action === 'archive') {
+    void utArchivePlan()
+  } else if (action === 'unarchive') {
+    void utUnarchivePlan()
   }
 }
 
@@ -2431,13 +2506,19 @@ function utInit() {
   void utRefresh()
   setInterval(utRefresh, 10000)
 
-  const list = document.getElementById('user-task-list')
-  if (list) {
-    list.addEventListener('click', (event) => {
+  const board = document.getElementById('user-task-card')
+  if (board) {
+    board.addEventListener('click', (event) => {
+      const archiveBtn = event.target.closest('[data-ut-archive]')
+      if (archiveBtn) {
+        event.stopPropagation()
+        void utArchivePlan(archiveBtn.getAttribute('data-ut-archive'))
+        return
+      }
       const card = event.target.closest('[data-ut-plan]')
       if (card) utOpenDetail(card.getAttribute('data-ut-plan'))
     })
-    list.addEventListener('keydown', (event) => {
+    board.addEventListener('keydown', (event) => {
       if (event.key !== 'Enter' && event.key !== ' ') return
       const card = event.target.closest('[data-ut-plan]')
       if (!card) return
@@ -2511,3 +2592,5 @@ function initConsoleSubnav() {
 if (document.getElementById('subnav')) {
   initConsoleSubnav()
 }
+
+window.__MHUB_DASHBOARD_READY__ = true;

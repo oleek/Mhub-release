@@ -659,3 +659,25 @@
     @media (max-width: 600px) {
       .tree-fold-btn { margin-left: auto; }
     }
+
+    /* 用户任务归档区 */
+    .ut-archive-section { margin-top: 12px; border-top: 1px dashed #e5ecf5; padding-top: 10px; }
+    .ut-archive-section > summary {
+      display: flex; align-items: center; gap: 8px; width: fit-content; cursor: pointer;
+      color: var(--muted); font-size: 11px; font-weight: 650; list-style: none;
+    }
+    .ut-archive-section > summary::-webkit-details-marker { display: none; }
+    .ut-archive-section > summary::before { content: "›"; color: #b6c2d1; font-size: 13px; transition: transform .15s ease; }
+    .ut-archive-section[open] > summary::before { transform: rotate(90deg); }
+    .ut-archive-count { padding: 1px 6px; border-radius: 999px; background: #f0f4f9; color: #7d8ca0; font-size: 9px; }
+    .ut-archive-hint { color: #b1bdcb; font-size: 9px; }
+    .ut-archived-list { margin-top: 8px; }
+    .ut-archived-list .ut-card { opacity: .82; background: #fbfcfe; }
+    .ut-card-archive-btn {
+      flex: none; margin-left: auto; padding: 2px 7px; border: 1px solid #dfe9f7; border-radius: 5px;
+      color: #6d83a0; background: #f7faff; font-size: 9px; font-weight: 650; cursor: pointer;
+    }
+    .ut-card-archive-btn:hover { color: var(--brand); background: #eef4ff; border-color: #c7d9f5; }
+
+    .mp-badge-archived { color: #6d7c8d; background: #f0f4f9; }
+    .ut-card.status-archived { border-left: 3px solid #b6c2d1; background: #fbfcfe; }
