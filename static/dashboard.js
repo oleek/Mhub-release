@@ -1925,6 +1925,12 @@ function utAddVersion(plan, content, aiRestate) {
   return versions
 }
 
+function utTaskCode(plan, task) {
+  if (plan && plan.task_code) return plan.task_code
+  if (task && task.code) return task.code
+  return '待编号'
+}
+
 function utAgentChip(plan) {
   if (!plan || !['draft', 'awaiting', 'revision'].includes(plan.status)) return ''
   let timeout = plan.agent_state === 'timeout'
@@ -1945,7 +1951,7 @@ function utCardHtml(plan, archived) {
     ? '<button class="ut-card-archive-btn" type="button" data-ut-archive="' + utEsc(plan.id) + '">归档</button>'
     : ''
   return '<article class="ut-card status-' + meta.cls + (archived ? ' is-archived' : '') + '" data-ut-plan="' + utEsc(plan.id) + '" tabindex="0" role="button" aria-label="打开用户任务：' + utEsc(title) + '">' +
-    '<div class="ut-card-top"><span class="ut-card-code">' + utEsc(plan.task_code || plan.id) + '</span><span class="ut-card-title" title="' + utEsc(title) + '">' + utEsc(title) + '</span>' + utAgentChip(plan) + archiveBtn + '<span class="ut-card-chevron">›</span></div>' +
+    '<div class="ut-card-top"><span class="ut-card-code">' + utEsc(utTaskCode(plan, task)) + '</span><span class="ut-card-title" title="' + utEsc(title) + '">' + utEsc(title) + '</span>' + utAgentChip(plan) + archiveBtn + '<span class="ut-card-chevron">›</span></div>' +
     utStripRow(plan, task) +
     '</article>'
 }
@@ -2103,7 +2109,7 @@ function utRenderDetail() {
   }).join('')
 
   view.innerHTML = '<div class="ut-detail-head">' +
-    '<div class="ut-detail-top"><span class="ut-detail-code">' + utEsc(plan.task_code || plan.id) + '</span>' + mpBadge(plan) + utAgentChip(plan) + '</div>' +
+    '<div class="ut-detail-top"><span class="ut-detail-code">' + utEsc(utTaskCode(plan, task)) + '</span>' + mpBadge(plan) + utAgentChip(plan) + '</div>' +
     '<h3 class="ut-detail-title">' + utEsc(plan.title || '待阿量整理') + '</h3>' +
     '<div class="ut-detail-meta"><span>创建于 <b>' + utEsc(plan.created_at || '—') + '</b></span><span>·</span><span>版本 <b>v' + currentVersion + '</b></span><span>·</span><span>任务编号 <b>' + utEsc(plan.task_code || '—') + '</b></span></div>' +
     '<div class="ut-detail-strip-row">' + utStripHtml(stepIndex, plan) + '<span class="ut-count">' + (stepIndex + 1) + '/7</span></div>' +
